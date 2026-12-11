@@ -45,7 +45,7 @@ with col_audit, st.container(border=True):
 st.space("small")
 with st.container(border=True):
     card_header("Interactive OLAP Operations", "Execute Roll-up, Drill-down, Slice, and Dice queries on the Star Schema", certified=True)
-    op = st.segmented_control("Select OLAP Operation", ["Roll-up (Monthly / Yearly)", "Drill-down (Daily)", "Slice (By Event Type)", "Dice (Category x Month)"], default="Roll-up (Monthly / Yearly)", required=True, key="olap_operation")
+    op = st.segmented_control("Select OLAP Operation", ["Roll-up (Monthly / Yearly)", "Drill-down (Daily)", "Slice (By Event Type)", "Dice (Product and Month)"], default="Roll-up (Monthly / Yearly)", required=True, key="olap_operation")
 
     if op == "Roll-up (Monthly / Yearly)":
         gran = st.radio("Aggregation level", ["Monthly", "Yearly"], horizontal=True, key="olap_rollup_level")
@@ -68,14 +68,19 @@ with st.container(border=True):
         echarts_xy(df_res.head(12), "category_label", [{"type": "bar", "name": f"{ev} Events", "field": "event_count", "itemStyle": {"color": "#0EA5E9" if ev == "View" else "#10B981"}}], alt=f"OLAP slice showing {ev} events by category")
 
     else:
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         all_cats = sorted(dim_product["category_label"].dropna().unique())
         all_months = sorted(dim_time["month"].dropna().unique())
         dice_cats = c1.multiselect("Select Categories", all_cats, default=all_cats[:3], key="olap_dice_cats")
         dice_months = c2.multiselect("Select Months", all_months, default=all_months[:3], key="olap_dice_months")
-        df_res = load_olap_result("dice_category_month", categories=tuple(dice_cats), months=tuple(int(m) for m in dice_months))
+        products = dim_product[dim_product["total_purchases"] > 0]
+        if dice_cats:
+            products = products[products["category_label"].isin(dice_cats)]
+        items = c3.multiselect("Select item IDs", sorted(products["item_id"].tolist()), placeholder="All products", key="olap_dice_items")
+        df_res = load_olap_result("dice_category_month", categories=tuple(dice_cats), months=tuple(dice_months), item_ids=tuple(items))
         if not df_res.empty:
-            agg = df_res.groupby("category_label", as_index=False)["revenue"].sum().sort_values("revenue", ascending=False)
-            echarts_xy(agg, "category_label", [{"type": "bar", "name": "Revenue", "field": "revenue"}], height=260, alt="OLAP dice revenue by category")
+            agg = df_res.groupby("item_id", as_index=False)["revenue"].sum().nlargest(10, "revenue")
+            agg["item_id"] = agg["item_id"].astype(str)
+            echarts_xy(agg, "item_id", [{"type": "bar", "name": "Revenue", "field": "revenue"}], height=260, alt="Revenue for the top matching item IDs")
 
     st.dataframe(df_res.head(100), hide_index=True, width="stretch", alt="OLAP query result table")

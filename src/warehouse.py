@@ -51,6 +51,14 @@ OLAP_SQL = {
         WHERE e.event_type = :event_type
         GROUP BY p.category_label, e.event_type ORDER BY event_count DESC
     """,
+    "slice_purchase": """
+        SELECT p.category_label, 'Purchase' AS event_type,
+               COUNT(*) AS event_count,
+               COUNT(DISTINCT ft.session_id) AS unique_sessions
+        FROM fact_transaction ft
+        JOIN dim_product p ON ft.product_key = p.product_key
+        GROUP BY p.category_label ORDER BY event_count DESC
+    """,
 }
 
 
@@ -61,13 +69,10 @@ def get_warehouse_engine(
     """Connect to MySQL if `ECOMMERCE_MYSQL_URL` is set & reachable; otherwise use SQLite."""
     url = mysql_url or os.environ.get("ECOMMERCE_MYSQL_URL")
     if url:
-        try:
-            engine = create_engine(url, pool_pre_ping=True)
-            with engine.connect() as conn:
-                conn.execute(text("SELECT 1"))
-            return engine, "mysql"
-        except Exception:
-            pass
+        engine = create_engine(url, pool_pre_ping=True)
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return engine, "mysql"
 
     db_path = Path(sqlite_path) if sqlite_path else DEFAULT_SQLITE_PATH
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,9 +156,7 @@ def build_star_schema_frames(
     p_map = dict(zip(dim_product["item_id"], dim_product["product_key"]))
     t_map = dict(zip(dim_time["full_date"], dim_time["time_key"]))
 
-    c_f = clicks_clean[["session_id", "item_id", "timestamp"]].assign(event_key=1, transaction_id=None)
-    b_f = buys_clean[["session_id", "item_id", "timestamp"]].assign(event_key=2, transaction_id="TXN-" + buys_clean["session_id"].astype(str))
-    fc = pd.concat([c_f, b_f], ignore_index=True)
+    fc = clicks_clean[["session_id", "item_id", "timestamp"]].assign(event_key=1, transaction_id=None)
     fc["event_ts"] = pd.to_datetime(fc["timestamp"])
     fc["session_key"] = fc["session_id"].map(s_map)
     fc["product_key"] = fc["item_id"].map(p_map)
@@ -187,18 +190,41 @@ def load_warehouse(
     rules_df: pd.DataFrame | None = None,
     mysql_url: str | None = None,
     sqlite_path: Path | str | None = None,
+    raw_clicks=None,
+    raw_buys=None,
 ) -> tuple[str, dict[str, int]]:
     engine, dialect = get_warehouse_engine(mysql_url, sqlite_path)
     frames = build_star_schema_frames(clicks_clean, buys_clean, rules_df=rules_df)
     counts: dict[str, int] = {}
 
-    for name, df in frames.items():
-        df.to_sql(name, engine, if_exists="replace", index=False, chunksize=10_000)
-        counts[name] = len(df)
+    for name, raw in [("raw_clicks", raw_clicks), ("raw_buys", raw_buys)]:
+        if raw is not None:
+            frames[name] = raw.rename(columns={"timestamp": "event_ts"}).copy()
+            frames[name]["event_ts"] = pd.to_datetime(frames[name]["event_ts"], utc=True).dt.tz_localize(None)
 
-    if rules_df is not None and not rules_df.empty:
-        rules_df.to_sql("association_rules", engine, if_exists="replace", index=False, chunksize=5_000)
-        counts["association_rules"] = len(rules_df)
+    if rules_df is not None:
+        rule_columns = ["antecedents", "consequents", "antecedent support", "consequent support", "support", "confidence", "lift", "leverage", "conviction"]
+        frames["association_rules"] = rules_df.reindex(columns=rule_columns).rename(columns=lambda c: c.replace(" ", "_"))
+        frames["association_rules"] = frames["association_rules"].replace([float("inf"), -float("inf")], None)
+
+    if dialect == "mysql":
+        ddl = (BASE_DIR / "database" / "create_tables.sql").read_text()
+        ddl = "\n".join(line for line in ddl.splitlines() if not line.strip().startswith(("--", "USE ")))
+        with engine.begin() as conn:
+            for statement in ddl.split(";"):
+                if statement.strip():
+                    conn.execute(text(statement))
+        with engine.begin() as conn:
+            for name in reversed(frames):
+                conn.execute(text(f"DELETE FROM {name}"))
+            for name, df in frames.items():
+                df.to_sql(name, conn, if_exists="append", index=False, chunksize=1000)
+                counts[name] = len(df)
+    else:
+        with engine.begin() as conn:
+            for name, df in frames.items():
+                df.to_sql(name, conn, if_exists="replace", index=False, chunksize=10000)
+                counts[name] = len(df)
     return dialect, counts
 
 
@@ -208,10 +234,13 @@ def run_olap_query(
     months: list[int] | None = None,
     event_type: str = "Purchase",
     engine: Engine | None = None,
+    item_ids: list[int] | None = None,
 ) -> pd.DataFrame:
     if engine is None:
         engine, _ = get_warehouse_engine()
 
+    if query_name == "slice_event" and event_type == "Purchase":
+        query_name = "slice_purchase"
     if query_name in OLAP_SQL:
         params = {"event_type": event_type} if query_name == "slice_event" else None
         return pd.read_sql_query(text(OLAP_SQL[query_name]), engine, params=params)
@@ -234,6 +263,10 @@ def run_olap_query(
             keys = [f":m{i}" for i in range(len(months))]
             sql.append(f"AND t.month IN ({', '.join(keys)})")
             params.update({f"m{i}": int(m) for i, m in enumerate(months)})
+        if item_ids:
+            keys = [f":i{i}" for i in range(len(item_ids))]
+            sql.append(f"AND p.item_id IN ({', '.join(keys)})")
+            params.update({f"i{i}": int(item_id) for i, item_id in enumerate(item_ids)})
         sql.append("GROUP BY t.month, t.month_name, p.category_label, p.item_id ORDER BY revenue DESC LIMIT 50")
         return pd.read_sql_query(text("\n".join(sql)), engine, params=params)
 

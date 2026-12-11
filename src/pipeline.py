@@ -21,6 +21,8 @@ def _apply_catalog_and_persist(
     eval_df: pd.DataFrame,
     raw_summary: dict,
     audit: dict,
+    raw_clicks=None,
+    raw_buys=None,
 ) -> dict:
     frames = build_star_schema_frames(clicks_clean, buys_clean, rules_df=rules_df)
     dim_product = frames["dim_product"]
@@ -40,7 +42,7 @@ def _apply_catalog_and_persist(
         rules_df["consequent_names"] = rules_df["consequents"].map(lambda s: format_item_list(s, catalog))
         rules_df.to_csv(OUTPUTS_DIR / "association_rules.csv", index=False)
 
-    dialect, wh_counts = load_warehouse(clicks_clean, buys_clean, rules_df=rules_df)
+    dialect, wh_counts = load_warehouse(clicks_clean, buys_clean, rules_df=rules_df, raw_clicks=raw_clicks, raw_buys=raw_buys)
     rec_df = export_top_recommendations(rules_df, dim_product)
 
     summary = {
@@ -65,6 +67,7 @@ def run_full_pipeline(
     from_processed: bool = False,
 ) -> dict:
     """Execute Modules 1 to 5 and persist processed files, warehouse DB, and outputs."""
+    clicks_raw = buys_raw = None
     if from_processed and (PROCESSED_DIR / "clean_clicks.csv").exists():
         clicks_clean = pd.read_csv(PROCESSED_DIR / "clean_clicks.csv", parse_dates=["timestamp"])
         buys_clean = pd.read_csv(PROCESSED_DIR / "clean_buys.csv", parse_dates=["timestamp"])
@@ -78,8 +81,8 @@ def run_full_pipeline(
         clicks_clean, buys_clean, baskets, audit = run_preprocessing(clicks_raw, buys_raw)
 
     freq_df, rules_df, eval_df = run_association_mining(baskets, min_support=min_support, min_confidence=min_confidence)
-    return _apply_catalog_and_persist(clicks_clean, buys_clean, freq_df, rules_df, eval_df, raw_summary, audit)
+    return _apply_catalog_and_persist(clicks_clean, buys_clean, freq_df, rules_df, eval_df, raw_summary, audit, clicks_raw, buys_raw)
 
 
 if __name__ == "__main__":
-    run_full_pipeline(from_processed=True)
+    run_full_pipeline()

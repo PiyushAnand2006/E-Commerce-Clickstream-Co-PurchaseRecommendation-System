@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 from docx import Document
-from docx.shared import Inches, RGBColor
+from docx.shared import Inches, Pt, RGBColor
 from pptx import Presentation
 from pptx.dml.color import RGBColor as PptRGB
 from pptx.util import Inches as PptInches, Pt as PptPt
@@ -33,14 +33,14 @@ def generate_report_charts() -> dict[str, Path]:
     sess_clicks = clicks.groupby("session_id")["item_id"].count()
     sess_unique = clicks.groupby("session_id")["item_id"].nunique()
     total_s = int(pd.concat([clicks["session_id"], buys["session_id"]]).nunique())
-    stages = ["All Visits", "Product Views", "Multi-Click (2+)", "High Intent (3+)", "Purchases"]
+    stages = ["All Visits", "Product Views", "Multi-Click (2+)", "Viewed 3+ Products", "Purchases"]
     vals = [total_s, int((sess_clicks >= 1).sum()), int((sess_clicks >= 2).sum()), int((sess_unique >= 3).sum()), int(buys["session_id"].nunique())]
 
     fig, ax = plt.subplots(figsize=(7.5, 4.0))
     bars = ax.bar(stages, vals, color=["#1D4ED8", "#2563EB", "#3B82F6", "#6366F1", "#10B981"], width=0.55)
     for b, v in zip(bars, vals):
         ax.text(b.get_x() + b.get_width() / 2, v + total_s * 0.015, f"{v:,}", ha="center", fontsize=9, fontweight="bold")
-    ax.set(title="Shopping Behavior Funnel (Yoochoose Sample)", ylabel="Sessions", ylim=(0, max(vals) * 1.15))
+    ax.set(title="Session Activity Counts (Yoochoose Sample)", ylabel="Sessions", ylim=(0, max(vals) * 1.15))
     plt.xticks(rotation=12, fontsize=9)
     plt.tight_layout()
     charts["funnel"] = CHARTS_DIR / "shopping_funnel.png"
@@ -85,9 +85,12 @@ def _add_doc_table(doc: Document, headers: list[str], rows: list[list[str]]) -> 
 
 def build_docx_report(summary: dict, charts: dict[str, Path]) -> Path:
     doc = Document()
+    style = doc.styles["Normal"]
+    style.font.name = "Times New Roman"
+    style.font.size = Pt(11)
     title = doc.add_heading("E-Commerce Clickstream & Co-Purchase Recommendation System", level=0)
     title.runs[0].font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
-    doc.add_paragraph("DMDW Mini-Project Report | Third-Year Data Science | Dataset: Yoochoose RecSys Challenge 2015")
+    doc.add_paragraph("Data Mining and Data Warehousing for Third-Year Data Science")
 
     audit = summary.get("preprocessing_audit", {})
     wh = summary.get("warehouse_counts", {})
@@ -109,17 +112,36 @@ def build_docx_report(summary: dict, charts: dict[str, Path]) -> Path:
         ("Multi-Item Transaction Baskets", "multi_item_baskets"),
     ]
     _add_doc_table(doc, ["Metric", "Observed Value"], [[lbl, f"{audit.get(k, 0):,}"] for lbl, k in audit_fields])
-    if "funnel" in charts:
-        doc.add_picture(str(charts["funnel"]), width=Inches(5.8))
-
-    doc.add_heading("3. Star Schema Data Warehouse & OLAP (Module 3)", level=1)
     doc.add_paragraph(
-        f"Database: ecommerce_dw (Backend: {summary.get('warehouse_dialect', 'sqlite').upper()}, "
-        "with MySQL DDL in database/create_tables.sql). Loaded tables: "
-        + ", ".join(f"{k}={v:,}" for k, v in wh.items())
+        "The sample prioritizes multi-item purchase sessions so there are enough baskets for mining. "
+        "Session conversion and sales totals describe the sample and cannot be generalized to the retailer. "
+        "Yoochoose provides anonymized item and session IDs, clicks and purchases. "
+        "Customer identities, product descriptions and cart events are unavailable."
     )
 
-    doc.add_heading("4. Apriori Association Rule Mining & Evaluation (Modules 4 & 5)", level=1)
+    doc.add_page_break()
+    doc.add_heading("3. Star schema and OLAP", level=1)
+    doc.add_paragraph(
+        "Sampled source rows are staged separately. The clickstream fact stores one cleaned click per row. "
+        "The transaction fact stores one purchase line with price, quantity and amount. Both join to session, "
+        "product and date dimensions, and clicks also reference the event dimension."
+    )
+    _add_doc_table(doc, ["Warehouse table", "Rows"], [[name, f"{count:,}"] for name, count in wh.items()])
+    doc.add_paragraph(
+        "Roll-up groups sales into months and years. Drill-down shows daily revenue. "
+        "Slice selects views or purchases. Dice restricts purchases by product, category and month."
+    )
+    if "olap" in charts:
+        doc.add_picture(str(charts["olap"]), width=Inches(5.5))
+        doc.add_paragraph("Figure 1. Warehouse schema and interactive OLAP controls.", style="Caption")
+
+    doc.add_page_break()
+    doc.add_heading("4. Apriori and recommendation evaluation", level=1)
+    doc.add_paragraph(
+        "Apriori mines a Boolean session-by-item matrix. Support measures how often an itemset appears. "
+        "Confidence estimates how often the consequent appears with the antecedent. "
+        "Lift compares that confidence with the consequent's overall frequency."
+    )
     doc.add_paragraph(
         f"Frequent itemsets: {summary.get('frequent_itemsets_count', 0):,} | "
         f"Association rules: {summary.get('association_rules_count', 0):,}."
@@ -134,21 +156,36 @@ def build_docx_report(summary: dict, charts: dict[str, Path]) -> Path:
                 f"{r.confidence * 100:.1f}%",
                 f"{r.lift:.2f}x",
             ]
-            for r in rules_df.head(8).itertuples()
+            for r in rules_df.head(3).itertuples()
         ]
         _add_doc_table(doc, ["Antecedent (Buys)", "Consequent (Also Buys)", "Support", "Confidence", "Lift"], top_rules)
+    doc.add_paragraph(
+        "The seeded 80/20 split holds back entire multi-item baskets. "
+        "The product vocabulary, Apriori rules and popularity baseline use only training data. "
+        "Each test basket contributes one known item and its remaining items are targets."
+    )
     if eval_rows:
         _add_doc_table(
             doc,
             ["Model", "Precision@5", "Recall@5", "Hit Rate@5", "Evaluated Baskets"],
             [[str(r["model"]), f"{r['precision_at_k']:.4f}", f"{r['recall_at_k']:.4f}", f"{r['hit_rate_at_k']:.4f}", f"{r['evaluated_baskets']:,}"] for r in eval_rows],
         )
-    for key in ("evaluation", "rules"):
-        if key in charts:
-            doc.add_picture(str(charts[key]), width=Inches(5.5))
+    if "evaluation" in charts:
+        doc.add_picture(str(charts["evaluation"]), width=Inches(5.3))
+        doc.add_paragraph("Figure 2. Held-out basket evaluation. Scores reflect the sampled sessions.", style="Caption")
 
-    doc.add_heading("5. Streamlit Dashboard (Module 6)", level=1)
-    doc.add_paragraph("7-page light-gradient Streamlit dashboard (dashboard/app.py) covering Overview, Customer, Product, Purchase, Association Rules, Recommendations, and OLAP Analysis.")
+    doc.add_page_break()
+    doc.add_heading("5. Dashboard demonstration", level=1)
+    doc.add_paragraph(
+        "Use Overview to inspect the activity mix, then select a product under Recommendations. "
+        "Rules rank results by confidence and lift with a support filter. "
+        "The app labels popularity suggestions when it cannot fill the list from rules."
+    )
+    for key, caption in (("overview", "Figure 3. Overview of sampled browsing and purchasing activity."), ("recommendations", "Figure 4. Ranked co-purchase suggestions.")):
+        if key in charts:
+            doc.add_picture(str(charts[key]), width=Inches(5.2))
+            doc.add_paragraph(caption, style="Caption")
+    doc.add_paragraph("Data source: YOOCHOOSE GmbH, ACM RecSys Challenge 2015. https://recsys.acm.org/recsys15/challenge/")
 
     out_path = REPORTS_DIR / "project_report.docx"
     doc.save(out_path)
@@ -199,7 +236,7 @@ def build_pptx_deck(summary: dict, charts: dict[str, Path]) -> Path:
         "4. OLAP: Roll-up, Drill-down, Slice, and Dice SQL queries",
         "5. Recommendations: Apriori ranked by Confidence & Lift + popularity fallback",
     ])
-    _add_slide(prs, "Clickstream Shopping Behavior Funnel", "Session progression from view to purchase", image=charts.get("funnel"))
+    _add_slide(prs, "Browsing and Purchasing Activity", "Session counts for each activity in the selected sample", image=charts.get("funnel"))
     _add_slide(
         prs,
         "Apriori Evaluation vs. Popularity Baseline",
@@ -207,13 +244,19 @@ def build_pptx_deck(summary: dict, charts: dict[str, Path]) -> Path:
         [f"{r['model']}\nP@5: {r['precision_at_k']:.4f} | R@5: {r['recall_at_k']:.4f} | Hit@5: {r['hit_rate_at_k']:.4f}" for r in eval_rows],
         charts.get("evaluation"),
     )
-    _add_slide(
-        prs,
-        "Interactive Light-Gradient Dashboard",
-        "7-page Streamlit BI suite",
-        ["- Overview & Funnel", "- Customer Analytics", "- Product Analytics", "- Purchase Analytics", "- Association Rules", "- Recommendations", "- OLAP Analysis"],
-        charts.get("rules"),
-    )
+    for key, title, subtitle in (
+        ("overview", "Explore the Sample", "See the session, click and purchase measures in the live dashboard"),
+        ("recommendations", "Recommend Products", "Choose an item ID and inspect support, confidence and lift"),
+        ("olap", "Query the Warehouse", "Filter purchase facts by product and month with OLAP Dice"),
+    ):
+        if key in charts:
+            _add_slide(prs, title, subtitle, image=charts[key])
+    _add_slide(prs, "What the Results Show", "Interpretation and limitations", [
+        "Compare both models on the same held-out purchase sessions.",
+        "Traffic and conversion figures describe the intentionally sampled sessions.",
+        "Yoochoose tracks sessions and anonymized items. It supplies no customer identities or cart events.",
+        "Source: YOOCHOOSE GmbH, ACM RecSys Challenge 2015.",
+    ])
 
     out_path = REPORTS_DIR / "presentation.pptx"
     prs.save(out_path)
@@ -224,6 +267,10 @@ def generate_all_reports() -> None:
     summary_path = OUTPUTS_DIR / "pipeline_summary.json"
     summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.exists() else {}
     charts = generate_report_charts()
+    for name in ("overview", "recommendations", "olap"):
+        screenshot = REPORTS_DIR / "screenshots" / f"{name}.png"
+        if screenshot.is_file():
+            charts[name] = screenshot
     print("Generated:", build_docx_report(summary, charts))
     print("Generated:", build_pptx_deck(summary, charts))
 

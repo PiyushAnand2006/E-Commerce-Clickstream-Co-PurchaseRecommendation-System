@@ -166,5 +166,5 @@ def load_pipeline_summary() -> dict[str, Any]:
 
 
 @st.cache_data(ttl=900)
-def load_olap_result(query_name: str, categories: tuple[str, ...] = (), months: tuple[int, ...] = (), event_type: str = "Purchase") -> pd.DataFrame:
-    return run_olap_query(query_name, categories=list(categories), months=list(months), event_type=event_type)
+def load_olap_result(query_name: str, categories: tuple[str, ...] = (), months: tuple[int, ...] = (), event_type: str = "Purchase", item_ids: tuple[int, ...] = ()) -> pd.DataFrame:
+    return run_olap_query(query_name, categories=list(categories), months=list(months), event_type=event_type, item_ids=list(item_ids))

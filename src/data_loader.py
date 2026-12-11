@@ -48,18 +48,13 @@ def load_raw_clicks_chunked(
     )
     for chunk in reader:
         in_target = chunk["session_id"].isin(target_set) if target_set else pd.Series(False, index=chunk.index)
-        if in_target.any():
-            kept.append(chunk[in_target])
-
         if len(seen_browse) < max_browse:
             non_target = chunk[~in_target]
             candidates = [int(s) for s in non_target["session_id"].dropna().unique() if int(s) not in seen_browse]
-            picked = set(candidates[: max_browse - len(seen_browse)])
-            if picked:
-                seen_browse.update(picked)
-                kept.append(non_target[non_target["session_id"].isin(picked)])
-        elif not target_set:
-            break
+            seen_browse.update(candidates[: max_browse - len(seen_browse)])
+        selected = chunk[in_target | chunk["session_id"].isin(seen_browse)]
+        if not selected.empty:
+            kept.append(selected)
 
     return pd.concat(kept, ignore_index=True) if kept else pd.DataFrame(columns=CLICK_COLUMNS)
 

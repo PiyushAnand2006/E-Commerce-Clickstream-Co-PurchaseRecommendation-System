@@ -123,3 +123,44 @@ def test_tc11_processed_outputs_present():
         pytest.skip("Pipeline outputs not generated yet")
     for fname in ["frequent_itemsets.csv", "association_rules.csv", "recommendations.csv", "evaluation_metrics.csv"]:
         assert (OUTPUTS_DIR / fname).exists()
+
+
+def test_catalog_preserves_identity():
+    from src.catalog import build_product_catalog
+    assert build_product_catalog([123], raw_categories={123: "42"}) == {123: ("Item 123", "Category 42")}
+
+
+def test_evaluation_without_rules_has_no_popularity_fill(monkeypatch):
+    import src.association_mining as mining
+    monkeypatch.setattr(mining, "mine_association_rules", lambda *a, **kw: (pd.DataFrame(), pd.DataFrame()))
+    baskets = pd.DataFrame({"items": ["1,2"] * 30, "item_count": [2] * 30})
+    result = mining.evaluate_recommendations(baskets).set_index("model")
+    assert result.loc["Apriori Association Rules", "recall_at_k"] == 0
+    assert result.loc["Popularity Baseline", "recall_at_k"] == 1
+
+
+def test_tc11_dashboard_filters():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file("../dashboard/pages/customer_analytics.py", default_timeout=30).run()
+    assert not app.exception
+    app.segmented_control(key="cust_outcome_filter").set_value("Converted").run()
+    assert not app.exception
+    engine, _ = get_warehouse_engine()
+    expected = pd.read_sql_query("SELECT COUNT(*) AS n FROM dim_session WHERE has_purchase = 1", engine).iloc[0, 0]
+    assert expected > 0
+    assert app.dataframe[-1].value["total_buys"].gt(0).all()
+    app.segmented_control(key="cust_outcome_filter").set_value("Browse Only").run()
+    assert not app.exception
+    assert app.dataframe[-1].value["total_buys"].eq(0).all()
+
+def test_click_sampling_keeps_selected_sessions_across_chunks(tmp_path):
+    from src.data_loader import load_raw_clicks_chunked
+
+    path = tmp_path / "clicks.dat"
+    path.write_text(
+        "1,2014-04-01,10,0\n2,2014-04-01,20,0\n"
+        "1,2014-04-01,11,0\n3,2014-04-01,30,0\n",
+        encoding="utf-8",
+    )
+    clicks = load_raw_clicks_chunked(path, {3}, max_total_sessions=2, chunksize=2)
+    assert set(zip(clicks.session_id, clicks.item_id)) == {(1, 10), (1, 11), (3, 30)}

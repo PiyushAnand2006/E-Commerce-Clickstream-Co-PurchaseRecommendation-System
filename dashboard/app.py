@@ -86,7 +86,7 @@ with st.sidebar:
                 f"**Rules Mined:** `{summary.get('association_rules_count', 0):,}`  \n"
                 f"**Sessions:** `{summary.get('preprocessing_audit', {}).get('unique_sessions', 0):,}`"
             )
-            st.caption("Product names and departments are mapped deterministically onto anonymized Yoochoose IDs for readability.")
+            st.caption("Yoochoose provides anonymized item IDs and categories, not product names or persistent customer identities.")
 
 with st.container(horizontal=True, vertical_alignment="center"):
     st.title(pages.title, icon=pages.icon, anchor=False)

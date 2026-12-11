@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS dim_event (
 
 -- ----------------------------------------------------------------------------
 -- 3. Fact Tables
---    FACT_CLICKSTREAM: one row per recorded click/purchase interaction
+--    FACT_CLICKSTREAM: one row per recorded click
 --    FACT_TRANSACTION: one row per purchased item within a session
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS fact_clickstream (

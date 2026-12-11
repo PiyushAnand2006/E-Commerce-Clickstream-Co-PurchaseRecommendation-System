@@ -1,3 +1,3 @@
 model,k,precision_at_k,recall_at_k,hit_rate_at_k,evaluated_baskets
-Apriori Association Rules,5,0.1185,0.3898,0.4718,3054
-Popularity Baseline,5,0.0235,0.0873,0.109,3054
+Apriori Association Rules,5,0.0588,0.181,0.2356,4966
+Popularity Baseline,5,0.0164,0.0561,0.0739,4966

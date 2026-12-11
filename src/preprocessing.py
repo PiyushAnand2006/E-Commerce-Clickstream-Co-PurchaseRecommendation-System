@@ -17,7 +17,7 @@ def map_category_label(raw_cat: Any) -> str:
     if val.upper() == "S":
         return "Promotional Offer"
     if val.isdigit():
-        return f"Category {int(val)}" if 1 <= int(val) <= 12 else "Brand Collection"
+        return f"Category {int(val)}"
     return f"Category {val}"
 
 

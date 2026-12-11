@@ -127,15 +127,14 @@ with col_trend, st.container(border=True):
     )
 
 with col_donut, st.container(border=True):
-    card_header("Activity by Category", "Share of clickstream events across top categories")
-    cat_counts = c_filt.groupby("category_label")["item_id"].count().nlargest(6).reset_index(name="clicks")
+    card_header("Events by Type", "Product views and purchase lines in the selected sample")
     st.echarts_chart(
         {
             "tooltip": {"trigger": "item", "formatter": "{b}: {c} ({d}%)"},
             "legend": {"bottom": 0, "type": "scroll"},
-            "series": [{"type": "pie", "radius": ["46%", "72%"], "center": ["50%", "44%"], "label": {"show": False}, "data": [{"name": str(r.category_label), "value": int(r.clicks)} for r in cat_counts.itertuples()]}],
+            "series": [{"type": "pie", "radius": ["46%", "72%"], "center": ["50%", "44%"], "label": {"show": False}, "data": [{"name": "Product views", "value": total_clicks}, {"name": "Purchase lines", "value": len(b_filt)}]}],
         },
-        height=290, alt="Donut chart of clickstream distribution across top categories",
+        height=290, alt=f"{total_clicks:,} product views and {len(b_filt):,} purchase lines",
     )
 
 st.space("small")

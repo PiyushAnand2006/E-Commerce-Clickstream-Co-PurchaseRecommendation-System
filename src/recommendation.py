@@ -36,7 +36,7 @@ def get_recommendations(
     if rules_df is not None and not rules_df.empty:
         filtered = rules_df[(rules_df["support"] >= min_support) & (rules_df["confidence"] >= min_confidence)]
         matches = (
-            filtered[filtered["antecedents"].astype(str).str.split(r"\s*,\s*").apply(lambda lst: target in lst)]
+            filtered[filtered["antecedents"].astype(str).str.split(r"\s*,\s*").apply(lambda lst: lst == [target])]
             .sort_values(["confidence", "lift", "support"], ascending=False)
             if not filtered.empty
             else filtered

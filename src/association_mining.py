@@ -89,7 +89,11 @@ def evaluate_recommendations(
     random_state: int = 42,
 ) -> pd.DataFrame:
     """Compare Apriori rules vs. popularity baseline on held-out baskets."""
-    tx = extract_baskets_list(baskets_df, min_basket_size=2, top_n_items=top_n_items)
+    if k < 1 or not 0 < test_fraction < 1:
+        raise ValueError("k must be positive and test_fraction must be between 0 and 1")
+    tx = [list(dict.fromkeys(str(items).split(","))) for items in baskets_df["items"]]
+    tx = [[i.strip() for i in basket if i.strip()] for basket in tx]
+    tx = [basket for basket in tx if len(basket) >= 2]
     if len(tx) < 20:
         return pd.DataFrame([
             {"model": "Apriori Association Rules", "k": k, "precision_at_k": 0.0, "recall_at_k": 0.0, "hit_rate_at_k": 0.0, "evaluated_baskets": 0},
@@ -101,7 +105,9 @@ def evaluate_recommendations(
     train_tx = [tx[i] for i in idx[:split]]
     test_tx = [tx[i] for i in idx[split:]]
 
-    _, train_rules = mine_association_rules(train_tx, min_support=min_support, min_confidence=min_confidence)
+    top_items = {i for i, _ in Counter(i for b in train_tx for i in b).most_common(top_n_items)}
+    mining_tx = [[i for i in b if i in top_items] for b in train_tx]
+    _, train_rules = mine_association_rules(mining_tx, min_support=min_support, min_confidence=min_confidence)
     popular = [item for item, _ in Counter(i for b in train_tx for i in b).most_common()]
 
     rule_map: dict[str, list[str]] = {}
@@ -117,13 +123,7 @@ def evaluate_recommendations(
         hits = 0
         for basket in test_tx:
             seed, truth = basket[0], set(basket[1:])
-            preds = list(rule_map.get(seed, [])) if use_rules else []
-            for p in popular:
-                if len(preds) >= k:
-                    break
-                if p != seed and p not in preds:
-                    preds.append(p)
-            preds = preds[:k]
+            preds = (list(rule_map.get(seed, [])) if use_rules else [p for p in popular if p != seed])[:k]
             matched = len(set(preds) & truth)
             hits += int(matched > 0)
             precs.append(matched / k)
