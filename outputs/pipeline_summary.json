@@ -1,0 +1,58 @@
+{
+  "raw_summary": {
+    "raw_click_rows": 466468,
+    "raw_buy_rows": 78916,
+    "raw_click_sessions": 75000,
+    "raw_buy_sessions": 25000,
+    "raw_unique_clicked_items": 17007,
+    "raw_unique_bought_items": 6848
+  },
+  "preprocessing_audit": {
+    "raw_click_rows": 466468,
+    "clean_click_rows": 466467,
+    "click_missing_removed": 0,
+    "click_invalid_ts_removed": 0,
+    "click_duplicates_removed": 1,
+    "raw_buy_rows": 78916,
+    "clean_buy_rows": 78333,
+    "buy_missing_removed": 0,
+    "buy_invalid_ts_removed": 0,
+    "buy_invalid_values_removed": 583,
+    "buy_duplicates_removed": 0,
+    "total_baskets": 24831,
+    "multi_item_baskets": 24827,
+    "unique_sessions": 75000,
+    "unique_products": 17007
+  },
+  "warehouse_dialect": "sqlite",
+  "warehouse_counts": {
+    "dim_event": 2,
+    "dim_session": 75000,
+    "dim_product": 17007,
+    "dim_time": 22,
+    "fact_clickstream": 544800,
+    "fact_transaction": 78333,
+    "association_rules": 576
+  },
+  "frequent_itemsets_count": 568,
+  "association_rules_count": 576,
+  "evaluation": [
+    {
+      "model": "Apriori Association Rules",
+      "k": 5,
+      "precision_at_k": 0.1185,
+      "recall_at_k": 0.3898,
+      "hit_rate_at_k": 0.4718,
+      "evaluated_baskets": 3054
+    },
+    {
+      "model": "Popularity Baseline",
+      "k": 5,
+      "precision_at_k": 0.0235,
+      "recall_at_k": 0.0873,
+      "hit_rate_at_k": 0.109,
+      "evaluated_baskets": 3054
+    }
+  ],
+  "recommendations_exported": 500
+}
