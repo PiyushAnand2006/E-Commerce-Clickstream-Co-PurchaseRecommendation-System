@@ -1,0 +1,37 @@
+[theme]
+base = "light"
+primaryColor = "#2563EB"
+backgroundColor = "#F4F8FF"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F172A"
+linkColor = "#1D4ED8"
+borderColor = "#DBEAFE"
+codeBackgroundColor = "#EFF6FF"
+codeTextColor = "#1E3A8A"
+font = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+headingFont = "'Outfit':https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap"
+codeFont = "'Fira Code':https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap"
+baseFontSize = 14
+baseRadius = "12px"
+buttonRadius = "10px"
+paddingTop = "1.25rem"
+paddingBottom = "2rem"
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 700
+showWidgetBorder = true
+showSidebarBorder = true
+dataframeBorderColor = "#DBEAFE"
+dataframeHeaderBackgroundColor = "#EFF6FF"
+dataframeHeaderTextColor = "#1E3A8A"
+chartCategoricalColors = ["#2563EB", "#0EA5E9", "#10B981", "#6366F1", "#F59E0B", "#EC4899", "#64748B"]
+chartSequentialColors = ["#EFF6FF", "#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8", "#1E40AF", "#1E3A8A"]
+
+[theme.sidebar]
+backgroundColor = "#F8FAFF"
+secondaryBackgroundColor = "#EFF6FF"
+textColor = "#0F172A"
+borderColor = "#DBEAFE"
+primaryColor = "#2563EB"
+linkColor = "#1D4ED8"
+paddingTop = "1rem"
+paddingBottom = "1.5rem"

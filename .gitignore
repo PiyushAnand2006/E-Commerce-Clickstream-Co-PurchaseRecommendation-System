@@ -1,0 +1,17 @@
+# Virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Large / licensed Yoochoose raw & intermediate data (regenerate via src.pipeline)
+data/raw/*.dat
+data/raw/*.zip
+data/processed/*.csv
+data/*.db
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
